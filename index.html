@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>10 Seconds Fight</title>
+<style>
+html, body {
+  margin:0; padding:0; background:#0a0a0a; color:#fff; font-family:system-ui,-apple-system; height:100%;
+}
+.screen { display:none; height:100%; flex-direction:column; align-items:center; justify-content:center; }
+.screen.active { display:flex; }
+h1 { margin-bottom:10px; }
+#timer { font-size:3rem; margin:10px 0; }
+#tapArea { width:80vw; height:35vh; background:radial-gradient(circle,#ff4444,#990000); border-radius:20px; display:flex; align-items:center; justify-content:center; font-size:2rem; user-select:none; }
+#tapArea:active { transform:scale(0.97); }
+#score { font-size:2rem; margin-bottom:10px; }
+#records { margin-bottom:20px; font-size:1.1rem; text-align:center; }
+button { padding:12px 24px; font-size:1rem; border-radius:10px; border:none; margin-top:10px; }
+</style>
+</head>
+<body>
+
+<div id="gameScreen" class="screen active">
+  <h1>10 Seconds Fight</h1>
+  <div id="timer">READY</div>
+  <div id="tapArea">TAP</div>
+</div>
+
+<div id="resultScreen" class="screen">
+  <h1>RESULT</h1>
+  <div id="score"></div>
+  <div id="records"></div>
+  <button onclick="retry()">RETRY</button>
+</div>
+
+<!-- Firebase -->
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js"></script>
+
+<script>
+
+const firebaseConfig = {
+  apiKey: "AIzaSyCywwBNIUHp-trStYSTf9e86BNl2EzzMNo",
+  authDomain: "tensecondfight.firebaseapp.com",
+  projectId: "tensecondfight",
+  storageBucket: "tensecondfight.appspot.com",
+  messagingSenderId: "215929047821",
+  appId: "1:215929047821:web:f89c6d03a9310ee0df3e44"
+};
+firebase.initializeApp(firebaseConfig);
+const db = firebase.firestore();
+
+
+const GAME_DURATION = 10000;
+let tapCount = 0;
+let gameActive = false;
+let endTime = 0;
+let rafId;
+
+const gameScreen = document.getElementById("gameScreen");
+const resultScreen = document.getElementById("resultScreen");
+const timerEl = document.getElementById("timer");
+const tapArea = document.getElementById("tapArea");
+const scoreEl = document.getElementById("score");
+const recordsEl = document.getElementById("records");
+
+
+tapArea.addEventListener("pointerdown", tap);
+function tap(e){
+  e.preventDefault();
+  if(!gameActive) startGame();
+  if(!gameActive) return;
+  tapCount++;
+}
+
+
+function startGame(){
+  gameActive = true;
+  tapCount = 0;
+  endTime = Date.now() + GAME_DURATION;
+  rafId = requestAnimationFrame(update);
+}
+
+function update(){
+  const remain = Math.max(0, endTime - Date.now());
+  timerEl.textContent = (remain/1000).toFixed(2);
+  if(remain <= 0){
+    finish();
+    return;
+  }
+  rafId = requestAnimationFrame(update);
+}
+
+
+async function finish(){
+  cancelAnimationFrame(rafId);
+  gameActive = false;
+
+  
+  const username = prompt("あなたの名前を入力してください", "Player") || "Player";
+
+  try {
+  
+    await db.collection("scores").add({
+      name: username,
+      score: tapCount,
+      timestamp: firebase.firestore.FieldValue.serverTimestamp()
+    });
+
+  
+    const snapshot = await db.collection("scores")
+      .orderBy("score", "desc")
+      .orderBy("timestamp", "asc")
+      .limit(10)
+      .get();
+
+    const topScores = snapshot.docs.map(doc => doc.data());
+    recordsEl.innerHTML = "WORLD TOP 10<br>" +
+      topScores.map((s,i)=>`${i+1}. ${s.name} : ${s.score}`).join("<br>");
+
+  } catch(e) {
+    console.error("Firestoreエラー:", e);
+    recordsEl.textContent = "ランキング取得に失敗しました";
+  }
+
+  scoreEl.textContent = `SCORE : ${tapCount}`;
+  gameScreen.classList.remove("active");
+  resultScreen.classList.add("active");
+}
+
+
+function retry(){
+  timerEl.textContent = "READY";
+  gameScreen.classList.add("active");
+  resultScreen.classList.remove("active");
+}
+function goHome(){
+  location.href = "index.html"; 
+}
+
+</script>
+</body>
+</html>
